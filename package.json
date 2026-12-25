@@ -1,0 +1,20 @@
+{
+  "name": "mobwatch",
+  "version": "1.0.0",
+  "description": "Live map of mob attacks, riots and other violence, built from world news",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "all-the-cities": "^3.1.0",
+    "compression": "^1.8.2",
+    "express": "^4.22.3",
+    "fast-xml-parser": "^5.12.2"
+  }
+}

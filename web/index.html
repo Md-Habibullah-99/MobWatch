@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MobWatch: violence map from world news</title>
+<meta name="description" content="Live map of mob attacks, riots, crime and conflict reported in world news.">
+<meta name="theme-color" content="#d6303a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/MarkerCluster.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><strong>MobWatch</strong></div>
+  <div class="status" id="status" role="status">Loading…</div>
+  <div class="tools">
+    <a class="btn" id="export" href="api/export.csv" download>Export CSV</a>
+    <button class="btn" id="connect" hidden>Settings</button>
+    <button class="btn" id="aboutBtn">About</button>
+    <button class="btn square" id="theme" aria-label="Switch light or dark theme" title="Switch theme"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 1.6v10.8a5.4 5.4 0 0 1 0-10.8Z"/></svg></button>
+  </div>
+</header>
+<div class="notice" id="notice" hidden></div>
+<main>
+  <div class="mapwrap">
+    <div id="map" aria-label="Map of incidents"></div>
+    <div class="legend" id="legend" role="group" aria-label="Show or hide groups"></div>
+  </div>
+  <aside class="panel" id="panel" aria-label="Incidents">
+    <button class="grip" id="grip" aria-label="Expand or collapse the list"><span></span></button>
+    <section id="listView">
+      <div class="stats" id="stats"></div>
+      <div class="filters">
+        <div class="seg" id="range" role="radiogroup" aria-label="Time range"></div>
+        <div class="row">
+          <label class="sr" for="category">Type of violence</label><select id="category"></select>
+          <label class="sr" for="country">Country</label><select id="country"></select>
+        </div>
+        <div class="row">
+          <label class="sr" for="search">Search headlines and places</label><input id="search" type="search" placeholder="Search headlines and places" autocomplete="off">
+          <label class="sr" for="sort">Sort by</label><select id="sort"><option value="new">Newest</option><option value="killed">Most killed</option><option value="sources">Most reported</option></select>
+        </div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="victims"> With victims only</label>
+          <label class="check"><input type="checkbox" id="exact"> Exact towns only</label>
+        </div>
+      </div>
+      <figure class="hist" id="hist"></figure>
+      <ul class="list" id="list"><li class="empty">Loading news…</li></ul>
+      <button class="btn more" id="more" hidden>Show more</button>
+    </section>
+    <section id="detailView" hidden tabindex="-1"></section>
+  </aside>
+</main>
+<div class="tip" id="tip" hidden></div>
+<dialog id="about">
+  <h2>How this map works</h2>
+  <p>MobWatch reads news from around the world every few minutes. It picks out headlines about violence, works out the type, place and number of victims, and joins reports of the same event into one dot.</p>
+  <p><strong>Everything is automatic and unverified.</strong> A story can be misread, placed in the wrong town, counted twice or missed. Open the linked articles before you rely on anything, and never use this map for emergency decisions.</p>
+  <ul>
+    <li>Killed and injured numbers come from headlines. Where a number comes only from the article text, it says so and is left out of the totals.</li>
+    <li>A dashed dot means the news named only a region or a country, so the position is approximate.</li>
+    <li>Times are when the news was published, not when the event happened.</li>
+    <li>Court cases, accidents, sport and old events are filtered out.</li>
+  </ul>
+  <p class="small">News: <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a>. Map: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Town names: <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>.</p>
+  <form method="dialog"><button class="btn primary">Close</button></form>
+</dialog>
+<dialog id="settings">
+  <form id="settingsForm" novalidate>
+    <h2>App settings</h2>
+    <label class="field">Server address
+      <input id="sUrl" type="url" inputmode="url" placeholder="https://my-server.com or http://192.168.0.10:8080" autocapitalize="off" autocomplete="off" spellcheck="false">
+    </label>
+    <p class="small">The address where your MobWatch server is running.</p>
+    <label class="check"><input type="checkbox" id="sAlerts"> Notify me about new incidents</label>
+    <div id="sAlertOpts">
+      <label class="field">Alert me about<select id="sGroup"></select></label>
+      <label class="field">Country<select id="sCountry"></select></label>
+      <label class="field">Killed, at least<select id="sMin"><option value="0">Any number</option><option>1</option><option>3</option><option>5</option><option>10</option></select></label>
+    </div>
+    <p class="msg" id="sMsg" role="status"></p>
+    <div class="row end"><button class="btn" type="button" id="sCancel">Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet.markercluster.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

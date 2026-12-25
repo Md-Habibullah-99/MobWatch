@@ -1,0 +1,9 @@
+node_modules/
+data/
+.env
+*.log
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/assets/www/
+dist/
