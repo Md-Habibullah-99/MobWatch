@@ -27,7 +27,7 @@ const state = {
   off: new Set((saved.off || []).filter((g) => GROUPS[g])),
   category: CATS[saved.category] ? saved.category : '', country: typeof saved.country === 'string' ? saved.country : '',
   sort: saved.sort || 'new', victims: !!saved.victims, exact: !!saved.exact, search: '',
-  all: [], shown: [], selected: null, limit: 60, snapshot: null, generatedAt: Date.now(),
+  all: [], shown: [], selected: null, limit: 60, generatedAt: Date.now(),
 };
 const save = () => { try { const { hours, off, category, country, sort, victims, exact } = state; localStorage.setItem('view', JSON.stringify({ hours, off: [...off], category, country, sort, victims, exact })); } catch { /* private mode */ } };
 
@@ -82,6 +82,13 @@ function drawMap() {
 }
 
 /* ---------- data ---------- */
+/** In the Android app with no server set, the phone gathers the news itself (mobile/engine.js). */
+const onPhone = () => !!native && !JSON.parse(native.getSettings()).url;
+const engineReady = native && new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = 'engine.js'; s.onload = () => ok(window.MobWatchEngine); s.onerror = no;
+  document.head.append(s);
+});
 async function getJson(path) {
   const r = await fetch(path, { cache: 'no-store' });
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
@@ -89,33 +96,47 @@ async function getJson(path) {
 }
 let loadNo = 0;
 async function load() {
+  if (onPhone()) return loadOnPhone();
   const no = ++loadNo;
   try {
     const d = await getJson(`api/incidents?hours=${state.hours}`);
     if (no !== loadNo) return;
-    Object.assign(state, { all: d.incidents, generatedAt: d.generatedAt, snapshot: null });
+    Object.assign(state, { all: d.incidents, generatedAt: d.generatedAt });
     notice('');
     render();
     const h = await getJson('api/health').catch(() => null);
     if (h) setStatus(h);
   } catch (e) {
     if (no !== loadNo) return;
-    if (native && !state.all.length) return loadSnapshot(e);
-    notice(native ? 'Cannot reach your server. Showing the last news loaded.' : 'Cannot reach the server. Retrying every minute.', native ? 'Settings' : '');
+    notice(native ? 'Cannot reach your server. Check its address, or clear the address to load news directly on this phone.' : 'Cannot reach the server. Retrying every minute.', native ? 'Settings' : '');
   }
 }
-/** Android only: before a server is connected, show the sample saved inside the app. */
-async function loadSnapshot(err) {
-  try {
-    state.snapshot = state.snapshot || await getJson('snapshot.json');
-    const s = state.snapshot;
-    state.generatedAt = s.generatedAt;
-    state.all = s.incidents.filter((i) => i.updatedAt > s.generatedAt - state.hours * 3600e3);
-    const why = err?.status === 503 || !err ? 'This is saved sample news' : 'Cannot reach your server. This is saved sample news';
-    notice(`${why} from ${new Date(s.generatedAt).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}. Connect your server for live news.`, 'Connect');
-    $('status').textContent = 'Sample';
-    render();
-  } catch { notice('No news loaded. Connect your server to start.', 'Connect'); }
+let lastPhoneCheck = 0;
+/** Show what is already saved on the phone, then add new reports as they arrive. */
+async function loadOnPhone() {
+  const no = ++loadNo, hours = state.hours;
+  let engine;
+  try { engine = await engineReady; } catch { return notice('The news reader could not start. Please update "Android System WebView" in the Play Store.'); }
+  const show = async () => {
+    const d = await engine.list(hours);
+    if (no !== loadNo) return;
+    const { updating, progress, lastUpdate } = engine.status;
+    $('status').textContent = updating ? `Loading news${progress ? ` (${progress})` : '…'}` : lastUpdate ? `Updated ${new Date(lastUpdate).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })}` : '';
+    const old = state.all;
+    const same = old.length === d.incidents.length && old.every((i, k) => { const n = d.incidents[k]; return i.id === n.id && i.updatedAt === n.updatedAt && i.sources === n.sources; });
+    Object.assign(state, { all: d.incidents, generatedAt: d.generatedAt });
+    if (!same) render(); // redrawing closes open map clusters, so only when something changed
+  };
+  await show();
+  await engine.update(hours, show);
+  lastPhoneCheck = Date.now();
+  await show();
+  if (no !== loadNo) return;
+  render();
+  native.setCursor((await engine.alerts({ after: -1 })).cursor);
+  const oldest = Math.min(...state.all.map((i) => i.reportedAt));
+  notice(engine.status.error ? `No connection to the news service. ${state.all.length ? 'Showing the news saved on this phone.' : 'Check your internet.'}`
+    : hours > 72 && Date.now() - oldest < (hours - 24) * 3600e3 ? 'The phone loads up to 3 days back. Older news builds up as you keep using the app.' : '');
 }
 function notice(text, action) {
   const n = $('notice');
@@ -184,7 +205,7 @@ function drawHist() {
   const unit = daily ? 'day' : step > 36e5 ? '3 hours' : 'hour';
   $('hist').innerHTML = `<figcaption>First reports per ${unit}, highest ${fmt(max)}</figcaption>
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Incidents over time">${bins.map((c, k) => { const h = c ? Math.max(2, (c / max) * H) : 0; return `<g data-tip="${esc(`${label(k)}: ${c} incident${c === 1 ? '' : 's'}`)}"><rect x="${k * w}" width="${w}" height="${H}" fill="transparent"/><rect class="b" x="${k * w + 1}" y="${H - h}" width="${Math.max(1, w - 2)}" height="${h}" rx="1.500"/></g>`; }).join('')}</svg>
-    <div class="axis"><span>${state.hours <= 24 ? '24 hours ago' : `${state.hours / 24} days ago`}</span><span>${state.snapshot ? 'Saved' : 'Now'}</span></div>`;
+    <div class="axis"><span>${state.hours <= 24 ? '24 hours ago' : `${state.hours / 24} days ago`}</span><span>Now</span></div>`;
 }
 
 /* ---------- detail ---------- */
@@ -202,8 +223,12 @@ async function select(id, { fly = false } = {}) {
   if ($('detailView').hidden) listScroll = $('panel').scrollTop;
   history.replaceState(null, '', `#incident=${id}`);
   $('panel').classList.remove('open');
-  let i = state.snapshot?.incidents.find((x) => x.id === id);
-  if (!i) {
+  let i = null;
+  if (onPhone()) {
+    i = await (await engineReady).get(id);
+    if (state.selected !== id) return;
+    if (!i) { notice('That incident is no longer on the map. It may have been joined with another report.'); return select(null); }
+  } else {
     const known = state.all.find((x) => x.id === id);
     if (known) showDetail({ ...known, articles: null });
     try { i = await getJson(`api/incidents/${id}`); } catch (e) {
@@ -261,13 +286,13 @@ async function saveSettings(ev) {
   let url = $('sUrl').value.trim().replace(/\/+$/, '');
   if (url && !/^https?:\/\//i.test(url)) url = `http://${url}`;
   native.saveSettings(JSON.stringify({ url, alerts: $('sAlerts').checked, group: $('sGroup').value, country: $('sCountry').value, minKilled: +$('sMin').value }));
-  if (!url) { $('settings').close(); state.all = []; return load(); }
+  if (!url) { $('settings').close(); state.all = []; select(null); return load(); }
   $('sMsg').textContent = 'Checking the server…';
   try {
     const h = await getJson('api/health');
     if (h.app !== 'mobwatch') throw new Error('other');
     $('settings').close();
-    state.all = []; state.snapshot = null; select(null);
+    state.all = []; select(null);
     load();
   } catch { $('sMsg').textContent = 'Saved, but no MobWatch server answered at this address. Check that it is running and that the phone can reach it.'; }
 }
@@ -276,7 +301,7 @@ async function saveSettings(ev) {
 $('range').innerHTML = RANGES.map(([h, l]) => `<button role="radio" data-h="${h}">${l}</button>`).join('');
 const markRange = () => { for (const b of $('range').children) b.setAttribute('aria-checked', String(+b.dataset.h === state.hours)); };
 markRange();
-$('range').onclick = (e) => { const h = +e.target.dataset.h; if (!h) return; state.hours = h; state.limit = 60; markRange(); save(); state.snapshot ? loadSnapshot() : load(); };
+$('range').onclick = (e) => { const h = +e.target.dataset.h; if (!h) return; state.hours = h; state.limit = 60; markRange(); save(); load(); };
 $('category').innerHTML = '<option value="">All types</option>' + Object.entries(GROUPS).map(([g, l]) => `<optgroup label="${esc(l)}">${Object.entries(CATS).filter(([, c]) => c[0] === g).map(([k, c]) => `<option value="${k}">${esc(c[1])}</option>`).join('')}</optgroup>`).join('');
 $('category').value = state.category; $('sort').value = state.sort; $('victims').checked = state.victims; $('exact').checked = state.exact;
 const change = (fn) => (e) => { fn(e.target); state.limit = 60; save(); render(); };
@@ -329,5 +354,5 @@ const fromHash = () => { const m = location.hash.match(/^#incident=(\d+)$/); if 
 addEventListener('hashchange', fromHash);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && state.selected !== null) select(null); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - state.generatedAt > 60e3) load(); });
-setInterval(() => { if (!document.hidden) load(); }, 60e3);
+setInterval(() => { if (!document.hidden && (!onPhone() || Date.now() - lastPhoneCheck > 5 * 60e3)) load(); }, 60e3);
 load().then(fromHash);

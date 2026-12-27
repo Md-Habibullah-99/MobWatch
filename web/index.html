@@ -72,10 +72,10 @@
 <dialog id="settings">
   <form id="settingsForm" novalidate>
     <h2>App settings</h2>
-    <label class="field">Server address
+    <label class="field">Server address (optional)
       <input id="sUrl" type="url" inputmode="url" placeholder="https://my-server.com or http://192.168.0.10:8080" autocapitalize="off" autocomplete="off" spellcheck="false">
     </label>
-    <p class="small">The address where your MobWatch server is running.</p>
+    <p class="small">Leave this empty and the phone collects the news itself, using about 6 MB a day. A MobWatch server finds more news.</p>
     <label class="check"><input type="checkbox" id="sAlerts"> Notify me about new incidents</label>
     <div id="sAlertOpts">
       <label class="field">Alert me about<select id="sGroup"></select></label>

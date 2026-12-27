@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { places, cityList } from './places.js';
 
 // FIPS country codes (GDELT uses these, not ISO) and centre points of often-reported regions.
-const { fips: FIPS, regions: REGIONS } = JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8'));
+const { fips: FIPS, regions: REGIONS } = places;
 
 const RENAME = { Burma: 'Myanmar', 'Bahamas, The': 'Bahamas', 'Gambia, The': 'Gambia', 'Myanmar (Burma)': 'Myanmar', 'Türkiye': 'Turkey', 'Congo - Kinshasa': 'DR Congo', 'Congo - Brazzaville': 'Congo', 'Democratic Republic Of The Congo': 'DR Congo', 'Democratic Republic Of Congo': 'DR Congo', Zaire: 'DR Congo', "Cote D'Ivoire": 'Ivory Coast', "Cote D'ivoire": 'Ivory Coast', 'Côte d’Ivoire': 'Ivory Coast', 'Trinidad And Tobago': 'Trinidad & Tobago', 'Bosnia-Herzegovina': 'Bosnia & Herzegovina', 'West Bank': 'Palestinian Territories', 'Gaza Strip': 'Palestinian Territories', 'Hong Kong SAR China': 'Hong Kong', Czechia: 'Czech Republic', Macedonia: 'North Macedonia', Swaziland: 'Eswatini' };
 export const normCountry = (c) => RENAME[c] || c;
@@ -34,14 +33,14 @@ export function parseGdeltLocations(field) {
     if (hit) { hit.count++; hit.offset = Math.min(hit.offset, +f[8]); continue; }
     const parts = f[1].split(', ');
     // GDELT marks regions such as "United Kingdom (General)" that have no real point.
-    const general = /\(General\)/.test(f[1]);
+    const general = /\(general\)/i.test(f[1]);
     // Country names come from the code: GDELT's own label can be a demonym ("Pakistani").
     let country = FIPS[f[2]] || normCountry(parts.at(-1));
     if (parts[0] === 'Hindustan') continue; // newspaper name, not a place
     if (GAZA(lat, lon)) country = 'Palestinian Territories';
     const precision = type === 1 ? 'country' : type === 2 || type === 5 || general ? 'region' : 'city';
     // Skip "(General)" labels, names GDELT garbled ("SãPaulo", "Qa?Arif") and repeats of the country.
-    const bits = parts.slice(0, -1).map((x) => PROVINCE[x] || x).filter((x, n) => !/\(General\)/.test(x) && (n === 0 || (!/\?|[\u00c0-\u024f]\p{Lu}/u.test(x) && !country.includes(x))));
+    const bits = parts.slice(0, -1).map((x) => PROVINCE[x] || x).filter((x, n) => !/\(general\)/i.test(x) && (n === 0 || (!/\?|[\u00c0-\u024f]\p{Lu}/u.test(x) && !country.includes(x))));
     const place = type === 1 ? country : [...new Set([...bits.slice(0, 2), country])].join(', ');
     map.set(key, { name: parts[0], place, country, lat, lon, precision, count: 1, offset: +f[8] });
   }
@@ -98,7 +97,7 @@ const COMMON = new Set('police man of the bar best most mobile nice reading bath
 
 function loadGazetteer() {
   if (gaz) return gaz;
-  const cities = createRequire(import.meta.url)('all-the-cities');
+  const cities = cityList();
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   const byName = new Map(), agg = {};
   for (const c of cities) {
@@ -118,13 +117,13 @@ function loadGazetteer() {
     countries.set(fold(n), { cc, name: n, lat: agg[cc].lat, lon: agg[cc].lon });
   }
   for (const [alias, cc] of [['uk', 'GB'], ['britain', 'GB'], ['usa', 'US'], ['u.s.', 'US'], ['gaza', 'PS'], ['west bank', 'PS']]) {
-    countries.set(alias, { ...countries.get(fold(nameOf[cc])), cc });
+    if (nameOf[cc]) countries.set(alias, { ...countries.get(fold(nameOf[cc])), cc });
   }
   const regions = new Map(REGIONS.map(([alias, name, country, lat, lon]) => [fold(alias), { name, place: `${name}, ${country}`, country, lat, lon, precision: 'region' }]));
   return (gaz = { regions, byName, countries, nameOf });
 }
 
-export const countryName = (cc) => loadGazetteer().nameOf[cc] || null;
+export const countryName = (cc) => { try { return normCountry(new Intl.DisplayNames(['en'], { type: 'region' }).of(cc)); } catch { return null; } };
 
 /** Centre of a country, for local feeds whose headline names no place we know. */
 export function countryPlace(cc) {

@@ -19,18 +19,24 @@ Settings are explained in `.env.example`. Copy it to `.env` to change them.
 
 ## Use the Android app
 
-Install `MobWatch.apk` (Android 8 or newer). It opens with a saved sample of news. For live news, tap **Connect** and enter your server's address:
+Install `MobWatch.apk` (Android 8 or newer). **It works on its own, without the server.** The phone downloads GDELT's small event files (about 6 MB a day), sorts them and saves up to 30 days of incidents.
+
+You can still connect a server. It finds more than twice as many incidents, because it reads the full news files, including real headlines. The phone only has the words in each article's link. Tap **Settings** and enter the server's address:
 
 - Same Wi-Fi: your computer's address, such as `http://192.168.0.10:8080`.
 - Anywhere: the address of the server once it is online (see below).
 
-In the same dialog you can turn on alerts for new incidents, by group, country and number killed. Android checks about every 15 minutes.
+Clear the address to go back to loading news on the phone.
+
+In the same dialog you can turn on alerts for new incidents, by group, country and number killed. They work with or without a server. Android checks about every 15 minutes, less often when the phone saves battery.
 
 To build it yourself, install the Android SDK (or Android Studio), then:
 
 ```bash
 cd android && ./gradlew assembleRelease
 ```
+
+The code that runs on the phone is in `mobile/`. After changing it, or `classify.js`, `geo.js`, `victims.js` or `merge.js` in `server/`, run `npm install && npm run build:mobile` before building the APK.
 
 The APK lands in `android/app/build/outputs/apk/release/`. It is signed with your machine's debug key. That is fine for installing it yourself, but an APK built on another machine will not install over it, so uninstall the old one first. Use your own signing key for Google Play.
 
@@ -51,7 +57,7 @@ Give it at least 1 GB of memory and a permanent disk at `/data`. Put it behind H
 2. `server/classify.js` keeps headlines about a new violent incident and sorts them into nine types. It drops accidents, sport, films, court cases and old events.
 3. `server/geo.js` picks the place, preferring one named in the headline.
 4. `server/victims.js` reads the killed and injured numbers from the headline.
-5. `server/store.js` joins reports of the same event into one dot.
+5. `server/merge.js` joins reports of the same event into one dot, and `server/store.js` saves them.
 
 | Address | Returns |
 |---|---|

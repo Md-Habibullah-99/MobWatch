@@ -1,7 +1,6 @@
 package app.mobwatch
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
@@ -11,7 +10,6 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -23,9 +21,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.webkit.WebViewAssetLoader
-import java.io.ByteArrayInputStream
-import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
@@ -33,7 +28,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var settings: Settings
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -49,23 +43,11 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
-        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
-        web.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            userAgentString = "$userAgentString MobWatch/1.0"
-        }
+        val content = WebContent(this, settings)
+        WebContent.prepare(web)
         web.addJavascriptInterface(Bridge(), "MobWatchNative")
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val u = request.url
-                if (u.host != WebViewAssetLoader.DEFAULT_DOMAIN) return null
-                val path = u.encodedPath.orEmpty()
-                if (path.startsWith(API)) return callServer(path.removePrefix(API) + (u.encodedQuery?.let { "?$it" } ?: ""))
-                return assets.shouldInterceptRequest(u)
-            }
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = content.answer(request)
 
             // The app only ever shows its own page. News links open in the browser.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -85,8 +67,8 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra(EXTRA_ID)) web.loadUrl(pageFor(intent))
     }
 
-    override fun onResume() { super.onResume(); web.onResume() }
-    override fun onPause() { web.onPause(); super.onPause() }
+    override fun onResume() { super.onResume(); visible = true; web.onResume() }
+    override fun onPause() { visible = false; web.onPause(); super.onPause() }
     override fun onDestroy() { root.removeView(web); web.destroy(); super.onDestroy() }
 
     private fun pageFor(intent: Intent): String {
@@ -104,25 +86,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Runs on a WebView background thread. */
-    private fun callServer(pathAndQuery: String): WebResourceResponse {
-        if (settings.url.isEmpty()) return reply(503, "No server set")
-        return try {
-            val c = settings.open(pathAndQuery)
-            val code = c.responseCode
-            val body = (if (code < 400) c.inputStream else c.errorStream) ?: ByteArrayInputStream(ByteArray(0))
-            if (code in 300..399) reply(502, "Redirected")
-            else WebResourceResponse("application/json", "utf-8", code, "Server", mapOf("Cache-Control" to "no-store"), body)
-        } catch (_: IOException) {
-            reply(502, "Unreachable")
-        } catch (_: RuntimeException) { // malformed address
-            reply(502, "Bad address")
-        }
-    }
-
-    private fun reply(code: Int, reason: String) =
-        WebResourceResponse("application/json", "utf-8", code, reason, emptyMap(), ByteArrayInputStream("{}".toByteArray()))
-
     private fun applyDark(dark: Boolean) {
         root.setBackgroundColor(Color.parseColor(if (dark) "#191919" else "#FFFFFF"))
         WindowCompat.getInsetsController(window, root).apply {
@@ -138,19 +101,24 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun saveSettings(json: String) {
             settings.save(json)
             runOnUiThread {
-                if (settings.alerts && settings.url.isNotEmpty()) {
+                if (settings.alerts) {
                     if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     AlertWorker.schedule(this@MainActivity)
                 } else AlertWorker.cancel(this@MainActivity)
             }
         }
 
+        /** The page has shown everything up to here, so alerts can skip it. */
+        @JavascriptInterface fun setCursor(id: Double) { if (settings.url.isEmpty()) settings.cursor = id.toLong() }
+
         @JavascriptInterface fun setDark(dark: Boolean) = runOnUiThread { applyDark(dark) }
     }
 
     companion object {
         const val EXTRA_ID = "incident"
-        private const val PAGE = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/www/index.html"
-        private const val API = "/assets/www/api/"
+        private const val PAGE = "${WebContent.ROOT}index.html"
+
+        @Volatile var visible = false
+            private set
     }
 }

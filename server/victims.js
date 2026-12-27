@@ -26,6 +26,11 @@ export function victimsFromTitle(title) {
     .replace(/\b\d+[\s-]*(?:years?|yrs?|yo|y\/o|months?|weeks?)[\s-]*(?:old)?s?\b/gi, ' ')
     .replace(/,\s*\d{1,2}\s*,/g, ', ')
     .replace(/\b(?:aged?|sector|route|highway|i-|block|district|day|unit|flight|gate|no\.?|ward|phase|nh-?|class|grade)\s*-?\d+\b/gi, ' ')
+    .replace(/\b(?:sh|us|fm|hwy|sr|rn)[\s-]\d{2,4}(?= (?:\w+ )?(?:man|woman|driver|crash|shooting)\b)/gi, ' ')
+    .replace(new RegExp(`\\b(${PERSON}) \\d{1,2}\\b(?! (?:others?|people|persons|men|women|children|killed|dead|injured|wounded|hurt))`, 'gi'), '$1') // "girl 8 shot": an age
+    .replace(/\b(?:911|999|112)(?= (?:call|dispatch|operator|tape)\w*)/gi, ' ')
+    .replace(/\b\d+ (?=(?:\w+ )?(?:attacks|strikes|airstrikes|blasts|explosions|bombings|incidents|cases)\b)/gi, ' ')
+    .replace(/\b(?:rs\.?|inr|tk|pkr|ngn|usd)\s?\d[\d.,]*\b/gi, ' ')
     .replace(/[₹$€£]\s?[\d.,]+\w*/g, ' ');
   const find = (list) => {
     for (const rx of list) {

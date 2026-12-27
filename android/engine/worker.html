@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MobWatch background check</title>
+<script src="engine.js"></script>
+<script>
+// Opened without a screen by AlertWorker. Reports new incidents that match the alert settings.
+(async () => {
+  let out = '';
+  try {
+    const s = JSON.parse(MobWatchNative.getSettings());
+    await MobWatchEngine.update(24);
+    if (!MobWatchEngine.status.error) out = JSON.stringify(await MobWatchEngine.alerts({ after: s.cursor, group: s.group, country: s.country, minKilled: s.minKilled }));
+  } catch (e) { console.error(e); }
+  MobWatchNative.backgroundDone(out);
+})();
+</script>

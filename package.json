@@ -9,12 +9,16 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "build:mobile": "node mobile/build.js"
   },
   "dependencies": {
     "all-the-cities": "^3.1.0",
     "compression": "^1.8.2",
     "express": "^4.22.3",
     "fast-xml-parser": "^5.12.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

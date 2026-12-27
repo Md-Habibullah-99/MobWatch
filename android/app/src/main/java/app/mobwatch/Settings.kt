@@ -20,7 +20,7 @@ class Settings(context: Context) {
 
     fun toJson(): String = JSONObject()
         .put("url", url).put("alerts", alerts).put("group", group)
-        .put("country", country).put("minKilled", minKilled).toString()
+        .put("country", country).put("minKilled", minKilled).put("cursor", cursor).toString()
 
     fun save(json: String) {
         val o = JSONObject(json)

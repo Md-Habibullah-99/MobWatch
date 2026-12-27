@@ -10,8 +10,8 @@ android {
         applicationId = "app.mobwatch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
     buildTypes {
         release {
@@ -32,7 +32,7 @@ android {
 // The app shows the same pages as the website, packed inside the APK.
 val copyWeb = tasks.register<Sync>("copyWeb") {
     from("../../web")
-    from("../snapshot.json")
+    from("../engine") // built by: npm run build:mobile
     into("src/main/assets/www")
 }
 tasks.named("preBuild") { dependsOn(copyWeb) }

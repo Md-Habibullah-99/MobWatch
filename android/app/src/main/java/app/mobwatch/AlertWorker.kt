@@ -24,17 +24,13 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Asks the server for new incidents every 15 minutes, the shortest interval Android allows. */
+/** Looks for new incidents, on the server or directly, every 15 minutes, the shortest interval Android allows. */
 class AlertWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val s = Settings(applicationContext)
-        if (!s.alerts || s.url.isEmpty()) return Result.success()
+        if (!s.alerts) return Result.success()
         return try {
-            // The first call only learns where the list ends, so old news never triggers alerts.
-            val after = if (s.cursor >= 0) "after=${s.cursor}&" else ""
-            val c = s.open("alerts?${after}group=${Uri.encode(s.group)}&country=${Uri.encode(s.country)}&minKilled=${s.minKilled}")
-            if (c.responseCode != 200) return Result.success()
-            val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            val o = JSONObject((if (s.url.isEmpty()) fromPhone(s) else fromServer(s)) ?: return Result.success())
             val cursor = o.getLong("cursor")
             val list = o.getJSONArray("incidents")
             // A smaller number means the server's database was reset.
@@ -47,6 +43,17 @@ class AlertWorker(context: Context, params: WorkerParameters) : Worker(context, 
             Result.success()
         }
     }
+
+    /** The first call only learns where the list ends, so old news never triggers alerts. */
+    private fun fromServer(s: Settings): String? {
+        val after = if (s.cursor >= 0) "after=${s.cursor}&" else ""
+        val c = s.open("alerts?${after}group=${Uri.encode(s.group)}&country=${Uri.encode(s.country)}&minKilled=${s.minKilled}")
+        return if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
+    }
+
+    /** While the app is open it loads the news itself, and both must not save at the same time. */
+    private fun fromPhone(s: Settings): String? =
+        if (MainActivity.visible) null else PhoneNews.check(applicationContext, s)
 
     private fun show(list: List<JSONObject>) {
         val ctx = applicationContext
